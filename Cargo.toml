@@ -1,0 +1,10 @@
+[workspace]
+resolver = "2"
+members = ["crates/palmetto-layout", "crates/palmetto-rt", "crates/palmetto", "crates/palmetto-patch", "crates/palmetto-inject"]
+exclude = ["mods"]
+
+[workspace.package]
+version = "0.2.7"
+edition = "2021"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/Iphone15ProHype/palmetto"

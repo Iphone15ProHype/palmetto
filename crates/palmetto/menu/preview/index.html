@@ -1,0 +1,7 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Palmetto menu preview</title>
+<style>body{margin:0;background:#111}embed,ruffle-embed{width:1920px;height:1080px;display:block}</style>
+<script src="https://unpkg.com/@ruffle-rs/ruffle"></script>
+<embed id="m" src="menu-main.swf">
+<script>if(location.hash=='#spawn')document.getElementById('m').src='menu-spawn.swf';if(location.hash=="#perv")document.getElementById("m").src="menu-perv.swf"</script>

@@ -1,0 +1,10 @@
+target/
+/dist
+node_modules/
+*.log
+*.pdb
+.DS_Store
+.idea/
+.vscode/
+*.key
+*.pem

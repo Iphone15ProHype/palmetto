@@ -1,0 +1,27 @@
+[package]
+name = "palmetto-unlock-map"
+description = "Reveal and explore the State of Leonida with toggleable region/landmark blips, GPS waypoints, and fast travel."
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[lib]
+name = "palmetto_unlock_map"
+crate-type = ["cdylib"]
+
+[dependencies]
+palmetto = { path = "../../../crates/palmetto" }
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+lto = true
+codegen-units = 1
+debug = false
+strip = true

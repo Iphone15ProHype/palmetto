@@ -1,0 +1,27 @@
+[package]
+name = "palmetto_unlimited_weapons"
+description = "Unlimited Weapons mod for GTA VI: grant all weapons, toggle infinite ammo / no reload, and instant loadout switching."
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[lib]
+name = "palmetto_unlimited_weapons"
+crate-type = ["cdylib"]
+
+[dependencies]
+palmetto = { path = "../../../crates/palmetto" }
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+lto = true
+codegen-units = 1
+debug = false
+strip = true

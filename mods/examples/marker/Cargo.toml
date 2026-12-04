@@ -1,0 +1,27 @@
+[package]
+name = "palmetto-marker"
+description = "Example Palmetto mod: marks the nearest vehicle on the map, routes there, and tells the player through the game's own help text."
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[lib]
+name = "palmetto_marker"
+crate-type = ["cdylib"]
+
+[dependencies]
+palmetto = { path = "../../../crates/palmetto" }
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+lto = true
+codegen-units = 1
+debug = false
+strip = true

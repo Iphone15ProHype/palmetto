@@ -1,0 +1,27 @@
+[package]
+name = "palmetto-cutscene-skip"
+description = "Example Palmetto mod: skip cutscenes with a key, or automatically."
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[lib]
+name = "palmetto_cutscene_skip"
+crate-type = ["cdylib"]
+
+[dependencies]
+palmetto = { path = "../../../crates/palmetto" }
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+lto = true
+codegen-units = 1
+debug = false
+strip = true

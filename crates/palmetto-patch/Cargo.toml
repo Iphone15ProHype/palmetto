@@ -1,0 +1,11 @@
+[package]
+name = "palmetto-patch"
+description = "Links a Palmetto mod into your own copy of the game executable, after checking it is the supported build."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+palmetto-layout = { path = "../palmetto-layout" }
+palmetto-rt = { path = "../palmetto-rt" }
