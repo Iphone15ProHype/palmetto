@@ -29,6 +29,14 @@ name = "palmetto-layout"
 version = "0.2.7"
 
 [[package]]
+name = "palmetto-native"
+version = "0.2.7"
+dependencies = [
+ "palmetto-inject",
+ "windows-sys",
+]
+
+[[package]]
 name = "palmetto-patch"
 version = "0.2.7"
 dependencies = [

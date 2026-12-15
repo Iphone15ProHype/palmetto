@@ -68,7 +68,6 @@ fn register(m: &mut Mod) {
 
     m.menu(Key::F4, TrainerMenu::default());
     m.on_unload(|g| {
-        dismiss_guards(g);
         g.reset_minute_length();
         let _ = g.set_rain_level(None);
         let _ = g.set_traffic_density(None);
@@ -108,6 +107,7 @@ fn register(m: &mut Mod) {
         });
         g.after(3000, |g| {
             log_other_currencies(g);
+            log_carried_items(g);
             log_story_state(g);
             prepare_avatars(g);
             Ok(())
@@ -198,6 +198,56 @@ fn register(m: &mut Mod) {
 
     m.action("inspect", Key::F12, inspect);
     m.action("look", palmetto::Chord::new(Key::F12).shift(), look);
+    m.action("snapshot", palmetto::Chord::new(Key::F12).ctrl(), snapshot);
+}
+
+struct Snap {
+    ped: usize,
+    words: Vec<(&'static str, usize, u32)>,
+    flags: Vec<bool>,
+}
+struct SnapCell(core::cell::UnsafeCell<Option<Snap>>);
+unsafe impl Sync for SnapCell {}
+static SNAP: SnapCell = SnapCell(core::cell::UnsafeCell::new(None));
+const SNAP_MAX_LINES: usize = 400;
+
+fn snapshot(g: &Game<'_>) -> Result<()> {
+    let me = g.player()?;
+    let ped = me.address();
+    let words = me.state_words()?;
+    let flags: Vec<bool> = (0..=palmetto::ped_state::CONFIG_FLAG_MAX)
+        .map(|f| me.config_flag(f).unwrap_or(false))
+        .collect();
+    let at = me.position()?;
+    let slot = unsafe { &mut *SNAP.0.get() };
+    match slot.as_ref() {
+        Some(base) if base.ped == ped => {
+            palmetto::log!("snapshot: diff vs baseline, ped {ped:#x} at ({:.1}, {:.1}, {:.1}), vehicle {:?}", at.x, at.y, at.z, me.vehicle()?.is_some());
+            let mut n = 0;
+            for (f, (&a, &b)) in base.flags.iter().zip(flags.iter()).enumerate() {
+                if a != b {
+                    palmetto::log!("snapshot: config flag {f} {a} -> {b}");
+                }
+            }
+            for (old, new) in base.words.iter().zip(words.iter()) {
+                if old.0 == new.0 && old.1 == new.1 && old.2 != new.2 {
+                    n += 1;
+                    if n <= SNAP_MAX_LINES {
+                        palmetto::log!("snapshot: {}+{:#05x} {:#010x} -> {:#010x}", new.0, new.1, old.2, new.2);
+                    }
+                }
+            }
+            palmetto::log!("snapshot: {n} word(s) changed");
+            say(g, &alloc::format!("Snapshot: {n} changes logged"));
+        }
+        _ => {
+            let on: Vec<alloc::string::String> = flags.iter().enumerate().filter(|(_, &b)| b).map(|(f, _)| alloc::format!("{f}")).collect();
+            palmetto::log!("snapshot: baseline for ped {ped:#x} at ({:.1}, {:.1}, {:.1}); config flags on: {}", at.x, at.y, at.z, on.join(","));
+            *slot = Some(Snap { ped, words, flags });
+            say(g, "Snapshot: baseline saved");
+        }
+    }
+    Ok(())
 }
 
 fn look(g: &Game<'_>) -> Result<()> {
@@ -255,7 +305,15 @@ fn spawn(g: &Game<'_>, model: Model) -> Result<()> {
         return Err(Error::Refused("already in a vehicle"));
     }
     let car = g.spawn_vehicle(model, me.ahead(SPAWN_DISTANCE_M)?, me.heading()?)?;
-    me.enter(&car)
+    g.seat_player_when_ready(&car)
+}
+
+fn unstick(g: &Game<'_>) -> Result<()> {
+    let me = g.player()?;
+    me.clear_tasks()?;
+    let at = me.position()?;
+    palmetto::log!("unstuck: cleared the player's tasks at ({:.1}, {:.1}, {:.1})", at.x, at.y, at.z);
+    Ok(())
 }
 
 const MAIN: u32 = 0;
@@ -309,18 +367,17 @@ const STORY_SKIP_MISSION: usize = 0;
 const STORY_SKIP_CHECKPOINT: usize = 1;
 const STORY_SKIP_CUTSCENE: usize = 2;
 const STORY_RELATIONSHIP: usize = 3;
-const PEOPLE_BODYGUARD: usize = 0;
-const PEOPLE_DISMISS: usize = 1;
-const PEOPLE_FLEE: usize = 2;
-const PEOPLE_KILL: usize = 3;
-const PEOPLE_CLEAR: usize = 4;
-const PEOPLE_NO_NPCS: usize = 5;
+const PEOPLE_FLEE: usize = 0;
+const PEOPLE_KILL: usize = 1;
+const PEOPLE_CLEAR: usize = 2;
+const PEOPLE_NO_NPCS: usize = 3;
 const WEAPONS_GIVE: usize = 0;
-const WEAPONS_REFILL: usize = 1;
-const WEAPONS_REMOVE: usize = 2;
+const WEAPONS_EXPLOSIVES: usize = 1;
+const WEAPONS_REFILL: usize = 2;
+const WEAPONS_REMOVE: usize = 3;
+const EXPLOSIVE_WORDS: [&str; 7] = ["explosive", "charge", "c4", "thermite", "dynamite", "bomb", "grenade"];
+const EXPLOSIVE_AMMO: u32 = 25;
 const CROWD_RADIUS: f32 = 60.0;
-const GUARD_DEFEND_RADIUS: f32 = 60.0;
-const GUARD_AMMO: u32 = 9999;
 const SLOW: f32 = 0.3;
 const CLEAR_RADIUS: f32 = 60.0;
 const NO_NPCS_RADIUS: f32 = 500.0;
@@ -354,6 +411,10 @@ const PLAYER_ARMOUR: usize = 11;
 const PLAYER_FIRST_PERSON: usize = 12;
 const PLAYER_FILL_WALLET: usize = 13;
 const PLAYER_INFINITE_CASH: usize = 14;
+const PLAYER_REMOVE_CASH: usize = 15;
+const PLAYER_UNSTICK: usize = 16;
+const CASH_REMOVE: u32 = 41;
+const CASH_REMOVE_AMOUNTS: [u32; 3] = [100, 1_000, 5_000];
 const WALLET_MAX: u32 = 20_000;
 const KEEP_INFINITE_CASH: &str = "keep.infinite_cash";
 const CASH_CHECK_MS: u64 = 1000;
@@ -672,68 +733,6 @@ struct TrainerMenu {
     rain: usize,
 }
 
-struct Guards(core::cell::UnsafeCell<(Vec<palmetto::ScriptHandle>, Option<TaskId>)>);
-unsafe impl Sync for Guards {}
-static GUARDS: Guards = Guards(core::cell::UnsafeCell::new((Vec::new(), None)));
-
-fn guards() -> &'static mut (Vec<palmetto::ScriptHandle>, Option<TaskId>) {
-    unsafe { &mut *GUARDS.0.get() }
-}
-
-fn spawn_bodyguard(g: &Game<'_>) -> Result<()> {
-    let me = g.player()?;
-    let at = me.ahead(2.5)?;
-    let model = match g.nearby_peds(30.0)?.iter().find(|p| p.model().is_ok()) {
-        Some(p) => p.model()?,
-        None => me.model()?,
-    };
-    let guard = g.spawn_ped(model, at, me.heading()?)?;
-    let _ = guard.set_relationship_group(palmetto::RelationshipGroup::PLAYER);
-    let _ = guard.set_accuracy(85);
-    if let Ok(Some(w)) = me.weapon_in_hand() {
-        let _ = g.give_weapon(&guard, w, GUARD_AMMO);
-    }
-    let (list, _) = guards();
-    list.push(guard.handle()?);
-    regroup_guards(g)?;
-    say(g, &alloc::format!("Bodyguard {} spawned", guards().0.len()));
-    Ok(())
-}
-
-fn regroup_guards(g: &Game<'_>) -> Result<()> {
-    let (list, task) = guards();
-    if let Some(t) = task.take() {
-        g.cancel(t);
-    }
-    list.retain(|h| g.entity_from_handle(*h).is_ok());
-    if list.is_empty() {
-        return Ok(());
-    }
-    let me = g.player()?;
-    let mut squad = g.squad(&me)?;
-    for h in list.iter() {
-        if let Some(p) = g.entity_from_handle(*h).ok().and_then(|e| e.as_ped()) {
-            squad = squad.member(&p)?;
-        }
-    }
-    *task = Some(squad.formation(palmetto::Formation::Wedge, 2.5).defend(GUARD_DEFEND_RADIUS).start());
-    Ok(())
-}
-
-fn dismiss_guards(g: &Game<'_>) -> usize {
-    let (list, task) = guards();
-    if let Some(t) = task.take() {
-        g.cancel(t);
-    }
-    let n = list.len();
-    for h in list.drain(..) {
-        if let Ok(e) = g.entity_from_handle(h) {
-            let _ = e.delete();
-        }
-    }
-    n
-}
-
 fn teleport_to(g: &Game<'_>, to: Vec3) -> Result<()> {
     let me = g.player()?;
     match me.vehicle()? {
@@ -766,10 +765,41 @@ fn weapons_page() -> Page {
         "Weapons",
         alloc::vec![
             Row::submenu("Give weapon").description("Every weapon you can carry, by name."),
+            Row::action("Give explosives").description("Grenades, sticky bombs and charges, for blowing safes."),
             Row::action("Refill ammo").description("Full ammo and a full clip for the weapon in your hand."),
             Row::action("Remove all weapons").description("Empties your weapon wheel."),
         ],
     )
+}
+
+fn is_explosive(w: &WeaponModel) -> bool {
+    let name = w.name.to_lowercase();
+    w.group == "Thrown" || EXPLOSIVE_WORDS.iter().any(|k| name.contains(k))
+}
+
+fn give_explosives(g: &Game<'_>) -> Result<(usize, usize)> {
+    let me = g.player()?;
+    let (mut n, mut refused) = (0, 0);
+    for w in g.weapons().iter().filter(|w| is_explosive(w)) {
+        let label = w.label();
+        if !(me.can_take_weapon(w.weapon).unwrap_or(false) || me.has_weapon(w.weapon).unwrap_or(false)) {
+            palmetto::log!("explosives: {label} ({}) can't be carried", w.group);
+            refused += 1;
+            continue;
+        }
+        let ammo = me.max_ammo(w.weapon).ok().filter(|&m| m > 0).unwrap_or(EXPLOSIVE_AMMO);
+        match me.give_weapon(w.weapon, ammo) {
+            Ok(()) => {
+                palmetto::log!("explosives: gave {label} ({}) x{ammo}", w.group);
+                n += 1;
+            }
+            Err(e) => {
+                palmetto::log!("explosives: {label} ({}) refused: {e:?}", w.group);
+                refused += 1;
+            }
+        }
+    }
+    Ok((n, refused))
 }
 
 fn people_page(no_npcs: bool) -> Page {
@@ -777,12 +807,8 @@ fn people_page(no_npcs: bool) -> Page {
         PEOPLE,
         "People",
         alloc::vec![
-            Row::action("Spawn bodyguard").description(
-                "Copies the closest person, armed with what you hold. Bodyguards follow you and fight for you.",
-            ),
-            Row::action("Dismiss bodyguards").description("Removes every bodyguard."),
             Row::action("Everyone flees").description("Everyone around you runs away from you."),
-            Row::action("Kill everyone nearby").description("Everyone within 60 m drops (bodyguards are spared)."),
+            Row::action("Kill everyone nearby").description("Everyone within 60 m drops."),
             Row::action("Clear area").description("Removes the traffic and people around you."),
             Row::toggle("No NPCs", no_npcs).description("No traffic, no parked cars, and the people around you keep being removed."),
         ],
@@ -1029,6 +1055,39 @@ fn log_story_state(g: &Game<'_>) {
     }
 }
 
+fn remove_cash_page(g: &Game<'_>) -> Page {
+    let have = g.player().and_then(|p| p.cash()).unwrap_or(0);
+    let mut rows: Vec<Row> = CASH_REMOVE_AMOUNTS
+        .iter()
+        .map(|&a| Row::action(alloc::format!("Remove {}", money_text(a))))
+        .collect();
+    rows.push(Row::action("Remove all").description("Empties your wallet."));
+    Page::new(CASH_REMOVE, alloc::format!("Remove cash ({})", money_text(have)), rows)
+}
+
+fn take_cash(g: &Game<'_>, amount: u32) -> Result<u32> {
+    let me = g.player()?;
+    let start = me.cash()?;
+    let mut left = amount.min(start);
+    while left > 0 {
+        let chunk = left.min(palmetto::items::MAX_COUNT);
+        me.remove_item(palmetto::Item::CURRENCY_CASH, chunk)?;
+        left -= chunk;
+    }
+    Ok(start - me.cash()?)
+}
+
+fn log_carried_items(g: &Game<'_>) {
+    let Ok(items) = g.player().and_then(|p| p.items()) else { return };
+    for (item, count) in items {
+        if let Some(info) = g.item_info(item) {
+            if !info.is_weapon {
+                palmetto::log!("items: {:#010x} kind {:#010x} {:?} x{count}", item.hash(), info.kind, info.name);
+            }
+        }
+    }
+}
+
 fn log_other_currencies(g: &Game<'_>) {
     let mut found = 0;
     for name in OTHER_CURRENCIES {
@@ -1099,6 +1158,10 @@ impl TrainerMenu {
                     .description("Cash up to $20,000, the most the wallet holds. The detail is what you carry now."),
                 Row::toggle("Infinite cash", kept(g, KEEP_INFINITE_CASH))
                     .description("Your wallet fills back up to $20,000 whenever you spend. Saved."),
+                Row::submenu("Remove cash")
+                    .detail(money_text(me.cash().unwrap_or(0)))
+                    .description("Take money out of your wallet. Turn off Infinite cash first or it fills back up."),
+                Row::action("Get unstuck").description("Stops whatever has you stuck, like a car you can't get into or out of."),
             ],
         ))
     }
@@ -1348,7 +1411,7 @@ impl MenuHandler for TrainerMenu {
                 Row::submenu("Police").description("Never wanted, no police, clear stars, criminal record."),
                 Row::submenu("World").description("Time, weather, slow motion, clock speed, traffic, rain."),
                 Row::submenu("Story & missions").description("Skip missions and cutscenes, relationship status."),
-                Row::submenu("People").description("Bodyguards, make everyone flee, clear the area, no NPCs."),
+                Row::submenu("People").description("Make everyone flee, clear the area, no NPCs."),
                 Row::submenu("Credits").description("Who made Palmetto."),
                 Row::action("Unload Palmetto")
                     .description("Switches everything off and stops Palmetto. Start the game again to load a new version."),
@@ -1406,6 +1469,14 @@ impl MenuHandler for TrainerMenu {
                 if let Some(p) = menu.page_mut() {
                     p.set_rows(rows);
                 }
+            }
+            Event::Selected { page: WEAPONS, row: WEAPONS_EXPLOSIVES } => {
+                let (n, refused) = give_explosives(g)?;
+                say(g, &match (n, refused) {
+                    (0, 0) => alloc::string::String::from("No explosives found"),
+                    (0, _) => alloc::format!("The game refused all {refused} explosives here"),
+                    _ => alloc::format!("Gave {n} explosives"),
+                });
             }
             Event::Selected { page: WEAPONS, row: WEAPONS_REFILL } => {
                 let me = g.player()?;
@@ -1505,21 +1576,10 @@ impl MenuHandler for TrainerMenu {
                 }
             }
             Event::Selected { page: WORLD, row: WORLD_LIGHTNING } => g.lightning_flash(),
-            Event::Selected { page: PEOPLE, row: PEOPLE_BODYGUARD } => {
-                g.after(0, spawn_bodyguard);
-            }
-            Event::Selected { page: PEOPLE, row: PEOPLE_DISMISS } => {
-                let n = dismiss_guards(g);
-                say(g, &alloc::format!("{n} bodyguards dismissed"));
-            }
             Event::Selected { page: PEOPLE, row: PEOPLE_FLEE } => {
                 let me = g.player()?.entity();
-                let (guards_list, _) = guards();
                 let mut n = 0;
                 for p in g.nearby_peds(CROWD_RADIUS)? {
-                    if p.handle().is_ok_and(|h| guards_list.contains(&h)) {
-                        continue;
-                    }
                     if p.flee_from(&me).is_ok() {
                         n += 1;
                     }
@@ -1527,12 +1587,8 @@ impl MenuHandler for TrainerMenu {
                 say(g, &alloc::format!("{n} people run"));
             }
             Event::Selected { page: PEOPLE, row: PEOPLE_KILL } => {
-                let (guards_list, _) = guards();
                 let mut n = 0;
                 for p in g.nearby_peds(CROWD_RADIUS)? {
-                    if p.handle().is_ok_and(|h| guards_list.contains(&h)) {
-                        continue;
-                    }
                     if p.kill().is_ok() {
                         n += 1;
                     }
@@ -1548,6 +1604,22 @@ impl MenuHandler for TrainerMenu {
                 g.set_first_person(on)?;
                 palmetto::log!("first person: {} (view mode now {})", on_off(on), if g.is_first_person() { "first person" } else { "other" });
                 say(g, &alloc::format!("First person: {}", on_off(on)));
+            }
+            Event::Selected { page: PLAYER, row: PLAYER_REMOVE_CASH } => menu.push(remove_cash_page(g)),
+            Event::Selected { page: CASH_REMOVE, row } => {
+                let have = g.player()?.cash()?;
+                let amount = CASH_REMOVE_AMOUNTS.get(row).copied().unwrap_or(have);
+                let taken = take_cash(g, amount)?;
+                let left = g.player()?.cash()?;
+                palmetto::log!("money: removed {taken} cash, {left} left");
+                say(g, &alloc::format!("Removed {}, {} left", money_text(taken), money_text(left)));
+                if let Some(p) = menu.page_mut() {
+                    *p = remove_cash_page(g);
+                }
+            }
+            Event::Selected { page: PLAYER, row: PLAYER_UNSTICK } => {
+                unstick(g)?;
+                say(g, "Unstuck");
             }
             Event::Selected { page: PLAYER, row: PLAYER_ARMOUR } => {
                 g.player()?.give_armour(5)?;

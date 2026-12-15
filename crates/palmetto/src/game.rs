@@ -499,6 +499,41 @@ impl<'r> Game<'r> {
         Ok(v)
     }
 
+    pub fn seat_player_when_ready(&self, vehicle: &Vehicle<'_>) -> Result<()> {
+        let me = self.player()?;
+        let (ped, ped_slot) = (me.ptr, me.slot);
+        let (veh, veh_slot) = (vehicle.ptr, vehicle.slot);
+        let ready = move |g: &Game<'_>| {
+            Pool::Vehicles.slot_of(veh) != Some(veh_slot)
+                || !g.state().borrow().pending_vehicle_physics.iter().any(|p| p.veh == veh)
+        };
+        self.when(VEHICLE_PHYSICS_WAIT_MS + 500, ready, move |g, in_time| {
+            if Pool::Vehicles.slot_of(veh) != Some(veh_slot) {
+                crate::log!("seat: the spawned vehicle is gone; staying on foot");
+                return Ok(());
+            }
+            if Pool::Peds.slot_of(ped) != Some(ped_slot) || engine::local_ped() != ped {
+                crate::log!("seat: the player changed before the vehicle was ready; not seating");
+                return Ok(());
+            }
+            if unsafe { engine::ped_vehicle(ped) }.is_some() {
+                return Ok(());
+            }
+            if !in_time {
+                crate::log!("seat: the vehicle never got ready; it is beside you, get in yourself");
+                return g.notify("The vehicle is beside you: get in yourself");
+            }
+            if unsafe { engine::seat_ped(ped, veh, SEAT_DRIVER) } {
+                crate::log!("seat: in the driver's seat");
+                Ok(())
+            } else {
+                crate::log!("seat: the game refused the seat; the vehicle is beside you");
+                g.notify("The vehicle is beside you: get in yourself")
+            }
+        });
+        Ok(())
+    }
+
     pub fn nearest_vehicle(&self, max_distance: f32) -> Result<Vehicle<'_>> {
         if max_distance.is_nan() || max_distance < 0.0 {
             return Err(Error::InvalidArgument("max_distance must be >= 0"));

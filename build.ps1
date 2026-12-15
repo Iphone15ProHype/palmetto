@@ -74,6 +74,10 @@ try {
     $env:CARGO_ENCODED_RUSTFLAGS = $exeFlags -join $sep
     cargo build @profileArgs -p palmetto-inject
     if ($LASTEXITCODE) { Fail 'Palmetto.exe did not build' }
+
+    Step 'Building Palmetto.dll (native mod for VODKA / Larp)'
+    cargo build @profileArgs -p palmetto-native
+    if ($LASTEXITCODE) { Fail 'Palmetto.dll did not build' }
 } finally {
     $env:RUSTFLAGS = $savedFlags
     $env:CARGO_ENCODED_RUSTFLAGS = $savedEncoded
@@ -82,9 +86,11 @@ try {
 Step 'Copying Palmetto.exe to .\dist'
 New-Item -ItemType Directory -Force dist | Out-Null
 Copy-Item "target/$profileDir/Palmetto.exe" dist -Force
+Copy-Item "target/$profileDir/palmetto_native.dll" (Join-Path dist 'Palmetto.dll') -Force
 
 Write-Host "`nDone." -ForegroundColor Green
-Get-ChildItem dist -Filter *.exe | ForEach-Object {
+Get-ChildItem dist -Include *.exe, *.dll -Recurse | ForEach-Object {
     '  {0,-16} {1,8:N0} KB' -f $_.Name, ($_.Length / 1KB)
 }
 Write-Host "`nStart the game, then run dist\Palmetto.exe (--auto waits for it, --remove takes it out)."
+Write-Host "Or put dist\Palmetto.dll in VODKA's mods folder: it loads with the game, its log is Palmetto.log beside it."

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/palmetto-layout", "crates/palmetto-rt", "crates/palmetto", "crates/palmetto-patch", "crates/palmetto-inject"]
+members = ["crates/palmetto-layout", "crates/palmetto-rt", "crates/palmetto", "crates/palmetto-patch", "crates/palmetto-inject", "crates/palmetto-native"]
 exclude = ["mods"]
 
 [workspace.package]

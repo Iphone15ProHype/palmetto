@@ -1191,6 +1191,19 @@ pub unsafe fn ped_vehicle(ped: usize) -> Option<usize> {
     None
 }
 
+pub unsafe fn ped_state_blocks(ped: usize) -> [(&'static str, usize, usize); 4] {
+    let id = entity_id(ped);
+    let info_comp = game_fn!(g::PED_COMPONENT_51, fn(u32) -> usize)(id);
+    let info = if info_comp != 0 { rd::<usize>(info_comp + g::PED_VEHICLE_INFO) } else { 0 };
+    let veh_comp = game_fn!(g::PED_COMPONENT_71, fn(u32) -> usize)(id);
+    [
+        ("ped", ped, 0x1000),
+        ("comp51", info_comp, g::PED_VEHICLE_INFO + 8),
+        ("vehinfo", info, 0x100),
+        ("comp71", veh_comp, g::PED_VEHCOMP_VEHICLE + 8),
+    ]
+}
+
 pub unsafe fn seat_ped(ped: usize, veh: usize, seat: u32) -> bool {
     game_fn!(g::PED_INTO_VEHICLE, fn(usize, usize, u8, u32))(ped, veh, 0, seat);
     ped_vehicle(ped) == Some(veh)

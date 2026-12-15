@@ -1,0 +1,21 @@
+[package]
+name = "palmetto-native"
+description = "Palmetto.dll: a native mod that links the trainer into the game from inside the runtime's process (VODKA, Larp)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "palmetto_native"
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+palmetto-inject = { path = "../palmetto-inject" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+    "Win32_System_SystemServices",
+] }

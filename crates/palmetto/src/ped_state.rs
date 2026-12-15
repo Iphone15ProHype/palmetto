@@ -182,6 +182,20 @@ impl Ped<'_> {
         Ok(call(&g::GET_PED_CONFIG_FLAG, &a, 1).bool())
     }
 
+    pub fn state_words(&self) -> Result<alloc::vec::Vec<(&'static str, usize, u32)>> {
+        let ped = self.live()?;
+        let mut out = alloc::vec::Vec::new();
+        for (name, base, len) in unsafe { engine::ped_state_blocks(ped) } {
+            if base == 0 {
+                continue;
+            }
+            for off in (0..len).step_by(4) {
+                out.push((name, off, unsafe { core::ptr::read_volatile((base + off) as *const u32) }));
+            }
+        }
+        Ok(out)
+    }
+
     pub fn set_config_flag(&self, flag: u32, on: bool) -> Result<bool> {
         if flag > CONFIG_FLAG_MAX {
             return Err(Error::InvalidArgument("config flag out of range"));

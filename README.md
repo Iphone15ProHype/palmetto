@@ -8,21 +8,32 @@ Palmetto never changes the game's own files: the game exe and its data stay exac
 
 It isn't tied to any one runtime either. It finds the game by scanning running processes for the game image itself, so it works with any runtime that runs this build. Press **F4** in game to open the menu.
 
+### Two versions: DLL and EXE
+
+Palmetto comes in two versions. Both carry the same trainer; they only differ in how it gets into the game.
+
+| | How it loads | Best for |
+|---|---|---|
+| **`Palmetto.dll`** | Put it in your runtime's `mods` folder (for VODKA, the `mods` folder beside `vodka.exe`). The runtime loads it with the game, and it hooks in by itself once the game is ready. Nothing to run, nothing to time. Its log is `Palmetto.log` beside the DLL. | Runtimes with a native mod loader, such as VODKA and Larp |
+| **`Palmetto.exe`** | Run it while the game is running (or `--auto` before launch). It finds the game and hooks in from outside. | Any runtime, and swapping a new build into a game that's already running |
+
+Use one or the other. If both run, the second one sees Palmetto is already in the game and leaves it alone.
+
 ---
 
 ## Features
 
 | Page | What it does |
 |---|---|
-| **Player** | Invincible, bulletproof, fireproof, explosion-proof, no fall damage, no ragdoll, infinite ammo, infinite stamina, fast run, noclip, first person, heal, body armour, fill wallet / infinite cash (up to the $20,000 wallet cap) |
+| **Player** | Invincible, bulletproof, fireproof, explosion-proof, no fall damage, no ragdoll, infinite ammo, infinite stamina, fast run, noclip, first person, heal, body armour, fill wallet / infinite cash (up to the $20,000 wallet cap), remove cash, get unstuck |
 | **Character** | Play as Jason, Lucia or Mandy, then back to yourself; take off / put back clothes, clothes editor; save the person nearest you |
 | **Vehicle** | Spawn any vehicle the game has by name (you're put in it), repair & clean, flip upright, boost, indestructible vehicle, engine on/off, power multiplier, get in the nearest vehicle |
-| **Weapons** | Give any weapon you can carry by name, refill ammo, remove all weapons |
+| **Weapons** | Give any weapon you can carry by name, give explosives, refill ammo, remove all weapons |
 | **Teleport** | To the waypoint (in your vehicle if you're in one), forward 10 m, up 50 m, save and forget your own spots |
 | **Police** | Never wanted, no police, clear stars, clean criminal record, criminal status |
 | **World** | Morning / noon / evening / night, freeze time, weather, slow motion, time speed, traffic, rain, lightning |
 | **Story & missions** | Skip mission, skip checkpoint on fail, skip cutscene, relationship status |
-| **People** | Spawn and dismiss bodyguards, everyone flees, kill everyone nearby, clear area, No NPCs |
+| **People** | Everyone flees, kill everyone nearby, clear area, No NPCs |
 | **Credits** | Who made Palmetto, with profile pictures |
 | **Unload Palmetto** | Puts back what the trainer changed and stops it |
 
@@ -52,12 +63,21 @@ It isn't tied to any one runtime either. It finds the game by scanning running p
 | `F11` | Place prop |
 | `F12` | Log nearby people, vehicles and objects |
 | `Shift+F12` | Show what's straight ahead |
+| `Ctrl+F12` | Snapshot your character's state for bug reports (press twice: before and after) |
 
 To rebind a key, put a `palmetto.toml` next to the game (see `mods/examples/trainer/palmetto.toml` for every option).
 
 ---
 
 ## Quick start
+
+**DLL (VODKA, Larp):**
+
+1. Download `Palmetto.dll` from **Releases**, or build it yourself (below).
+2. Put it in the runtime's `mods` folder and start the game as usual.
+3. In game, press **F4**.
+
+**EXE (any runtime):**
 
 1. Download `Palmetto.exe` from **Releases**, or build it yourself (below).
 2. Start the game with the runtime you use.
@@ -80,6 +100,8 @@ Palmetto writes a log to `palmetto.log` in the game folder.
 
 For a clean removal, choose **Unload Palmetto** in the menu first, then run `--remove`. Because Palmetto lives only in memory, closing the game removes it too.
 
+Using the DLL? Delete `Palmetto.dll` from the runtime's `mods` folder and it won't load next time you start the game.
+
 ### Antivirus warnings
 
 A few antivirus engines flag `Palmetto.exe`. These are false positives. Each release links its VirusTotal scan.
@@ -89,7 +111,7 @@ To work without editing any game files, Palmetto hooks into the game's process w
 You don't have to take our word for it. There are three ways to check for yourself:
 
 1. **Look at the VirusTotal report** linked on the release. The detection names are generic or heuristic labels like "HackTool", "Injector" or "Gen". That means "this program changes another program's memory", not a match for known malware. The *Behavior* tab shows what the exe actually does when it runs.
-2. **Read the source.** Everything Palmetto does is in this repository. The part that hooks into the game is [`crates/palmetto-inject/src/main.rs`](crates/palmetto-inject/src/main.rs), and the trainer itself is [`mods/examples/trainer/src/lib.rs`](mods/examples/trainer/src/lib.rs).
+2. **Read the source.** Everything Palmetto does is in this repository. The part that hooks into the game is [`crates/palmetto-inject/src/lib.rs`](crates/palmetto-inject/src/lib.rs) (the DLL's entry point is [`crates/palmetto-native/src/lib.rs`](crates/palmetto-native/src/lib.rs)), and the trainer itself is [`mods/examples/trainer/src/lib.rs`](mods/examples/trainer/src/lib.rs).
 3. **Build it yourself.** Follow [Building from source](#building-from-source) below and use your own `Palmetto.exe` instead of the download.
 
 If your antivirus removes or blocks Palmetto, add an exception for `Palmetto.exe`, but only for a copy from this repository's Releases page or one you built yourself. Each release lists the SHA-256 of its exe, so you can confirm you have that exact build.
@@ -110,19 +132,20 @@ If your antivirus removes or blocks Palmetto, add an exception for `Palmetto.exe
 .\build.ps1
 ```
 
-The finished `Palmetto.exe` ends up in `dist\`. It is self-contained and needs no other files.
+The finished `Palmetto.exe` and `Palmetto.dll` end up in `dist\`. Each is self-contained and needs no other files.
 
 | Option | |
 |---|---|
 | `-Clean` | Remove earlier build output first |
 | `-DebugBuild` | Unoptimised build (compiles faster, runs slower in game) |
 
-The script adds the Rust `x86_64-pc-windows-msvc` target if it's missing. It builds the trainer, then builds `Palmetto.exe` with the trainer embedded.
+The script adds the Rust `x86_64-pc-windows-msvc` target if it's missing. It builds the trainer, then builds `Palmetto.exe` and `Palmetto.dll` with the trainer embedded.
 
 ### Layout
 
 ```
-crates/palmetto-inject Palmetto.exe: finds the game and links the trainer in
+crates/palmetto-inject Palmetto.exe, and the injector both versions share: finds the game and links the trainer in
+crates/palmetto-native Palmetto.dll: the native mod a runtime loads; links the trainer in from inside the game
 crates/palmetto-patch  links mods into the game image (used by the injector)
 crates/palmetto        the mod API (player, vehicles, world, story, scripts, menu)
 crates/palmetto-rt     low-level runtime the API is built on
@@ -161,6 +184,18 @@ Any copy or modified version of Palmetto, in source or built form, must keep the
 - the in-game **Credits** page, or an equivalent page in its menu, if the copy has a menu.
 
 You may rename a modified version, but you must still credit Ipontech and Z-ROX as above.
+
+## Changelog
+
+### v1.1.0
+
+- **New: `Palmetto.dll`.** Palmetto now also comes as a native mod. Drop it in VODKA's or Larp's `mods` folder and it loads with the game and hooks in by itself, with no exe to run. It logs to `Palmetto.log` beside the DLL. `Palmetto.exe` still works as before.
+- **New: Give explosives** (Weapons page). Gives you every grenade, sticky bomb and charge you can carry, at full ammo. Handy for blowing safes.
+- **New: Remove cash** (Player page). Takes $100, $1,000 or $5,000 out of your wallet, or empties it. Turn off Infinite cash first or it fills back up.
+- **New: Get unstuck.** Stops whatever has you stuck, like a car you can't get into or out of.
+- **New: `Ctrl+F12` snapshot.** For bug reports: the first press saves your character's state, the next one logs what changed to `palmetto.log`.
+- **Removed: bodyguards.** The Spawn bodyguard and Dismiss bodyguards rows are gone from the People page.
+- **Fixed: stuck after spawning a vehicle.** Spawning a car (F5 or the Vehicle page) could leave you frozen in the seat, unable to move until you switched character and back. Palmetto now waits until the car's physics are ready before putting you in the driver's seat. If the car isn't ready in time, it tells you to get in yourself.
 
 ## Known issues
 
